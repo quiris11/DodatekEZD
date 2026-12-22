@@ -113,21 +113,38 @@ fi
 # ── Step 4: Register ezd:// protocol handler via AppleScript bundle ────────────
 echo "[4/7] Registering ezd:// protocol handler..."
 
-# Unregister existing ezd:// handler
-echo "      Checking for existing ezd:// handler..."
-EXISTING_HANDLER=$(
-    "$LSREGISTER" -dump 2>/dev/null \
-    | grep -B 5 'ezd' \
-    | grep 'path:' \
-    | awk '{print $2}' \
-    | head -1
+# Unregister existing ezd:// handlers (e.g. an older handler app).
+# lsregister -dump lists one record per bundle, separated by dashed lines; a
+# handler is a record whose "claimed schemes:" contains exactly "ezd:".
+# (Matching "ezd" anywhere hit unrelated apps, e.g. a Czech description
+# "Bezdrátové …", and paths with spaces were cut at the first space.)
+echo "      Checking for existing ezd:// handlers..."
+EXISTING_HANDLERS=$(
+    "$LSREGISTER" -dump 2>/dev/null | awk '
+        function flush() { if (claims && path != "") print path; path = ""; claims = 0 }
+        /^-----/ { flush(); next }
+        /^path:/ {
+            path = $0
+            sub(/^path:[ \t]+/, "", path)
+            sub(/ \(0x[0-9a-fA-F]+\)$/, "", path)
+            next
+        }
+        /^claimed schemes:/ {
+            n = split(tolower($0), w, /[ \t,]+/)
+            for (i = 3; i <= n; i++) if (w[i] == "ezd:") claims = 1
+        }
+        END { flush() }
+    ' | sort -u
 )
-if [ -n "$EXISTING_HANDLER" ] && [ "$EXISTING_HANDLER" != "$APP_BUNDLE" ]; then
-    echo "      Unregistering existing handler: $EXISTING_HANDLER"
-    "$LSREGISTER" -u "$EXISTING_HANDLER" 2>/dev/null || true
-else
-    echo "      No existing ezd:// handler found."
-fi
+FOUND_HANDLER=false
+while IFS= read -r handler; do
+    [ -z "$handler" ] && continue
+    [ "$handler" = "$APP_BUNDLE" ] && continue
+    FOUND_HANDLER=true
+    echo "      Unregistering existing handler: $handler"
+    "$LSREGISTER" -u "$handler" 2>/dev/null || true
+done <<< "$EXISTING_HANDLERS"
+$FOUND_HANDLER || echo "      No other ezd:// handler found."
 
 [ -d "$APP_BUNDLE" ] && rm -rf "$APP_BUNDLE"
 
