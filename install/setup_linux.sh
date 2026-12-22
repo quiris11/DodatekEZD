@@ -1,5 +1,11 @@
 #!/bin/bash
 # Setup script for DodatekEZD – Linux (Debian, Ubuntu, Fedora, RHEL)
+#
+# Usage:
+#   ./setup_linux.sh                 full installation (all 7 steps)
+#   ./setup_linux.sh --python-only   only (re)build the Python environment
+#                                    (steps 1 and 3) – e.g. after a system
+#                                    upgrade; app files and DSS stay untouched
 
 set -e
 
@@ -13,34 +19,62 @@ DSS_VERSION="6.3"
 DSS_ZIP_URL="https://ec.europa.eu/cefdigital/artifact/repository/esignaturedss/eu/europa/ec/joinup/sd-dss/dss-demo-bundle/${DSS_VERSION}/dss-demo-bundle-${DSS_VERSION}.zip"
 DOWNLOADS_DIR="$(xdg-user-dir DOWNLOAD 2>/dev/null || echo "$HOME/Downloads")"
 
-echo "=== DodatekEZD Setup for Linux ==="
+PYTHON_ONLY=false
+for arg in "$@"; do
+    case "$arg" in
+        --python-only) PYTHON_ONLY=true ;;
+        -h|--help)
+            sed -n '2,8p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+            exit 0 ;;
+        *)
+            echo "ERROR: unknown option: $arg (see --help)"
+            exit 1 ;;
+    esac
+done
+
+if $PYTHON_ONLY; then
+    echo "=== DodatekEZD Setup for Linux (Python environment only) ==="
+else
+    echo "=== DodatekEZD Setup for Linux ==="
+fi
 
 # ── Step 1: Detect distro and install dependencies ────────────────────────────
+if $PYTHON_ONLY; then
+    APT_PACKAGES="python3-tk python3-venv"
+    DNF_PACKAGES="python3-tkinter"
+else
+    APT_PACKAGES="python3-tk python3-venv unzip podman"
+    DNF_PACKAGES="python3-tkinter unzip podman"
+fi
 if command -v apt &>/dev/null; then
     echo "[1/7] Detected Debian/Ubuntu – installing dependencies via apt..."
     sudo apt update -qq
-    sudo apt install -y python3-tk python3-venv unzip podman
+    # shellcheck disable=SC2086
+    sudo apt install -y $APT_PACKAGES
 elif command -v dnf &>/dev/null; then
     echo "[1/7] Detected Fedora/RHEL – installing dependencies via dnf..."
-    sudo dnf install -y python3-tkinter unzip podman
+    # shellcheck disable=SC2086
+    sudo dnf install -y $DNF_PACKAGES
 else
     echo "ERROR: Unsupported package manager. Install python3-tk manually, then re-run."
     exit 1
 fi
 
 # ── Step 2: Copy app files ─────────────────────────────────────────────────────
-echo "[2/7] Copying app files to $APP_DIR..."
-mkdir -p "$APP_DIR"
-cp -r "$SOURCE_DIR/." "$APP_DIR/"
+if ! $PYTHON_ONLY; then
+    echo "[2/7] Copying app files to $APP_DIR..."
+    mkdir -p "$APP_DIR"
+    cp -r "$SOURCE_DIR/." "$APP_DIR/"
 
-cat > "$APP_DIR/addin_paths.py" << EOF
+    cat > "$APP_DIR/addin_paths.py" << EOF
 addin_path = "$APP_DIR"
 python_x86 = "$VENV_DIR"
 downloads_folder = "$HOME/.DodatekEzdData/"
 log_file = "$HOME/.cache/DodatekEzd.log"
 EOF
-echo "      ✓ Files copied."
-echo "      ✓ addin_paths.py created."
+    echo "      ✓ Files copied."
+    echo "      ✓ addin_paths.py created."
+fi
 
 # ── Step 3: Create virtual environment and install packages ────────────────────
 echo "[3/7] Creating venv: $VENV_DIR"
@@ -49,11 +83,20 @@ echo "[3/7] Creating venv: $VENV_DIR"
 # --clear rebuilds the venv so re-running setup also repairs old installs.
 python3 -m venv --clear "$VENV_DIR"
 
-source "$VENV_DIR/bin/activate"
-pip install --upgrade pip
-pip install pikepdf zeep python-pkcs11 watchdog cryptography python-docx odfpy striprtf pandas openpyxl xlrd pymupdf Pillow truststore
-deactivate
+"$VENV_DIR/bin/python" -m pip install --upgrade pip
+"$VENV_DIR/bin/python" -m pip install -r "$SCRIPT_DIR/requirements.txt"
 echo "      ✓ Packages installed."
+
+# Verify the environment now, not on the first ezd:// link
+"$VENV_DIR/bin/python" "$SCRIPT_DIR/check_venv.py"
+"$VENV_DIR/bin/python" -m pip check
+
+if $PYTHON_ONLY; then
+    echo ""
+    echo "✓ Python environment rebuilt (app files and DSS untouched)."
+    echo ""
+    exit 0
+fi
 
 # ── Step 4: Register ezd:// protocol handler ──────────────────────────────────
 echo "[4/7] Registering ezd:// protocol handler..."
@@ -99,13 +142,24 @@ echo "[6/7] Installing DSS to $DSS_APP_DIR and building container image..."
 mkdir -p "$DSS_APP_DIR"
 cp "$DSS_ZIP_CACHE" "$DSS_APP_DIR/"
 
-# Clean up previous TSP config to avoid stale placeholder/file coexistence
-rm -f "$DSS_APP_DIR/tsp-config.xml" "$DSS_APP_DIR/tsp-config.xml.placeholder"
-
+# TSP (time stamp) configuration – never lose an existing one:
+#   1. <Downloads>/tsp-config.xml exists      → use it (previous one is backed up)
+#   2. otherwise an installed one exists      → keep it
+#   3. otherwise                              → DSS default (placeholder file)
 TSP_CONFIG="$DOWNLOADS_DIR/tsp-config.xml"
+TSP_TARGET="$DSS_APP_DIR/tsp-config.xml"
+rm -f "$DSS_APP_DIR/tsp-config.xml.placeholder"
 if [ -f "$TSP_CONFIG" ]; then
-    cp "$TSP_CONFIG" "$DSS_APP_DIR/"
-    echo "      ✓ TSP config found – will be included in image."
+    if [ -f "$TSP_TARGET" ] && ! cmp -s "$TSP_CONFIG" "$TSP_TARGET"; then
+        # Name must not match "tsp-config.xml*" (copied into the image by the Dockerfile)
+        TSP_BACKUP="$DSS_APP_DIR/tsp-config.backup-$(date +%Y%m%d-%H%M%S).xml"
+        cp -p "$TSP_TARGET" "$TSP_BACKUP"
+        echo "      ✓ Previous TSP config saved as: $TSP_BACKUP"
+    fi
+    cp "$TSP_CONFIG" "$TSP_TARGET"
+    echo "      ✓ TSP config from $TSP_CONFIG – will be included in image."
+elif [ -f "$TSP_TARGET" ]; then
+    echo "      ✓ Keeping installed TSP config: $TSP_TARGET"
 else
     touch "$DSS_APP_DIR/tsp-config.xml.placeholder"
     echo "      ✓ No TSP config found – using DSS default."

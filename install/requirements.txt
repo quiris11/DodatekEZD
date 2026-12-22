@@ -1,0 +1,16 @@
+# Python packages for DodatekEZD – used by setup_macos.sh and setup_linux.sh.
+# install/check_venv.py verifies that all of them can be imported.
+pikepdf
+zeep
+python-pkcs11
+watchdog
+cryptography
+python-docx
+odfpy
+striprtf
+pandas
+openpyxl
+xlrd
+pymupdf
+Pillow
+truststore
