@@ -30,6 +30,7 @@ DodatekEZD/
 ├── dss/
 │   └── Dockerfile
 ├── install/
+│   ├── icon/
 │   ├── setup_linux.sh
 │   └── setup_macos.sh
 └── uninstall/

@@ -146,6 +146,11 @@ osacompile -o "$APP_BUNDLE" "$TMP_AS"
 rm -f "$TMP_AS"
 echo "      ✓ AppleScript bundle compiled."
 
+# App icon: replace the default AppleScript icon. Assets.car (newer osacompile)
+# would take precedence over applet.icns, so remove it.
+cp "$SCRIPT_DIR/icon/DodatekEZD.icns" "$APP_BUNDLE/Contents/Resources/applet.icns"
+rm -f "$APP_BUNDLE/Contents/Resources/Assets.car"
+
 # Patch Info.plist preserving osacompile structure
 "$PYTHON_BIN" - "$APP_BUNDLE" << 'PYEOF'
 import plistlib, os, sys
@@ -158,6 +163,8 @@ plist["CFBundleIdentifier"]         = "pl.dodatekEZD.handler"
 plist["CFBundleSignature"]          = "aplt"
 plist["LSUIElement"]                = False
 plist["OSAAppletShowStartupScreen"] = False
+plist["CFBundleIconFile"]           = "applet"
+plist.pop("CFBundleIconName", None)  # points into the removed Assets.car
 plist["CFBundleURLTypes"] = [{
     "CFBundleURLName":    "ezd handler",
     "CFBundleURLSchemes": ["ezd"],
@@ -175,6 +182,7 @@ codesign --force --deep --sign - "$APP_BUNDLE" && \
     echo "      ✓ App signed (ad-hoc)." || \
     echo "      ⚠  codesign failed — may still work."
 
+touch "$APP_BUNDLE"  # let Finder and the Dock pick up the new icon
 "$LSREGISTER" -f "$APP_BUNDLE"
 echo "      ✓ ezd:// handler registered."
 

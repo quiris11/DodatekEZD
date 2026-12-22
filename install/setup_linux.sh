@@ -101,6 +101,7 @@ fi
 # ── Step 4: Register ezd:// protocol handler ──────────────────────────────────
 echo "[4/7] Registering ezd:// protocol handler..."
 mkdir -p "$(dirname "$DESKTOP_FILE")"
+cp "$SCRIPT_DIR/icon/DodatekEZD.png" "$APP_DIR/DodatekEZD.png"
 
 cat > "$DESKTOP_FILE" << EOF
 [Desktop Entry]
@@ -111,7 +112,7 @@ Exec=$VENV_DIR/bin/python3 $APP_DIR/handler.py %u
 Terminal=false
 Type=Application
 MimeType=x-scheme-handler/ezd;
-Icon=application-x-executable
+Icon=$APP_DIR/DodatekEZD.png
 Categories=Utility;
 EOF
 
