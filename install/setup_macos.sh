@@ -53,11 +53,14 @@ echo "      ✓ addin_paths.py created."
 
 # ── Step 3: Create virtual environment and install packages ────────────────────
 echo "[3/7] Creating venv: $VENV_DIR"
-python3 -m venv --system-site-packages "$VENV_DIR"
+# Isolated venv: do not reuse system/Homebrew packages – Homebrew may remove
+# them during upgrade/autoremove and break the add-in (e.g. missing "packaging").
+# --clear rebuilds the venv so re-running setup also repairs old installs.
+python3 -m venv --clear "$VENV_DIR"
 
 source "$VENV_DIR/bin/activate"
 pip install --upgrade pip
-pip install pikepdf zeep python-pkcs11 watchdog psutil cryptography python-docx odfpy striprtf pandas openpyxl xlrd pymupdf Pillow
+pip install pikepdf zeep python-pkcs11 watchdog psutil cryptography python-docx odfpy striprtf pandas openpyxl xlrd pymupdf Pillow truststore
 deactivate
 echo "      ✓ Packages installed."
 

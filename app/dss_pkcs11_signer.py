@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-# pip install python-pkcs11 pymupdf Pillow
+# pip install python-pkcs11 pymupdf Pillow truststore
 
+import truststore
+truststore.inject_into_ssl()  # use OS trust store (macOS Keychain) instead of certifi
 import io
 import requests
 import base64

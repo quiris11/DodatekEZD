@@ -1,5 +1,7 @@
 #!/usr/bin/python3
-# pip install pikepdf zeep
+# pip install pikepdf zeep truststore
+import truststore
+truststore.inject_into_ssl()  # use OS trust store (macOS Keychain) instead of certifi
 import zeep_patch  # noqa: F401  # must be first — fixes zeep binary file bug
 
 import base64
