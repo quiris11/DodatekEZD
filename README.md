@@ -67,7 +67,7 @@ Skrypt wykona kolejno:
 
 1. Instalację wymaganych pakietów (Python, biblioteki GUI, Podman) przez `apt` lub `dnf`.
 2. Skopiowanie plików aplikacji do katalogu użytkownika.
-3. Utworzenie wirtualnego środowiska Pythona i instalację zależności.
+3. Utworzenie wirtualnego środowiska Pythona, instalację zależności (`install/requirements.txt`) i sprawdzenie, czy niczego nie brakuje.
 4. Rejestrację obsługi linków `ezd://` w środowisku graficznym (plik `.desktop`).
 5. Pobranie pakietu DSS do `~/Downloads/`.
 6. Zbudowanie obrazu kontenera DSS w Podman.
@@ -82,13 +82,24 @@ chmod +x setup_macos.sh
 
 Skrypt wykona kolejno:
 
-1. Instalację zależności przez Homebrew (`python-tk`, `podman`).
+1. Instalację zależności przez Homebrew (`python@3.15`, `python-tk@3.15`, `podman`).
 2. Skopiowanie plików aplikacji do katalogu użytkownika.
-3. Utworzenie wirtualnego środowiska Pythona i instalację zależności.
+3. Utworzenie wirtualnego środowiska Pythona, instalację zależności (`install/requirements.txt`) i sprawdzenie, czy niczego nie brakuje.
 4. Skompilowanie aplikacji `DodatekEZD.app` i zarejestrowanie jej jako obsługi linków `ezd://`.
 5. Pobranie pakietu DSS do `~/Downloads/`.
 6. Zbudowanie obrazu kontenera DSS w Podman.
 7. Uruchomienie kontenera DSS nasłuchującego na `http://localhost:8080`.
+
+Wersja Pythona jest ustalona w skrypcie (`PYTHON_VERSION`). Instalator instaluje ją przez Homebrew wprost, więc nie zostanie usunięta przy porządkach Homebrew (`brew autoremove`) ani nie zmieni się, gdy domyślny `python3` przejdzie na nowszą wersję.
+
+### Odbudowa samego środowiska Pythona
+
+Środowisko Pythona dodatku jest odizolowane od pakietów systemowych i Homebrew. Gdyby mimo to przestało działać (np. po aktualizacji systemu), można je odbudować bez ponownej instalacji DSS i bez zmian w plikach aplikacji:
+
+```bash
+./setup_macos.sh --python-only    # macOS
+./setup_linux.sh --python-only    # Linux
+```
 
 Po wykonaniu odpowiedniego skryptu DodatekEZD jest gotowy do użycia.
 
@@ -161,6 +172,12 @@ DSS WebApp domyślnie korzysta z wbudowanego, niekwalifikowanego źródła znacz
 
 Jeśli przed uruchomieniem instalatora umieścisz plik `tsp-config.xml` w folderze `~/Downloads`, zostanie on automatycznie skopiowany do obrazu kontenera. Nie są potrzebne żadne dodatkowe kroki.
 
+Instalator nie gubi zapisanej konfiguracji TSP:
+
+- plik z `~/Downloads` ma pierwszeństwo; jeśli różni się od zainstalowanego, poprzedni zostaje zachowany jako `tsp-config.backup-<data>.xml` w katalogu serwera DSS,
+- gdy w `~/Downloads` nie ma pliku, ponowna instalacja zostawia dotychczasową konfigurację,
+- deinstalator przed usunięciem katalogu DSS zapisuje konfigurację do `~/Downloads/tsp-config.xml`, skąd zabierze ją kolejna instalacja (jeśli w `~/Downloads` jest już inny plik o tej nazwie, nie zostanie nadpisany – konfiguracja trafi do `tsp-config.backup-<data>.xml`).
+
 ### Ręczna konfiguracja w działającym kontenerze
 
 Jeśli chcesz zmienić konfigurację TSP po instalacji, możesz edytować plik bezpośrednio w kontenerze:
@@ -176,4 +193,4 @@ Zakomentuj lub usuń istniejącą zawartość i wstaw własną konfigurację wsk
 podman restart dss
 ```
 
-> **Uwaga:** Zmiany wprowadzone bezpośrednio w kontenerze nie są trwałe — zostaną utracone po jego usunięciu i ponownym uruchomieniu (`podman rm`). Aby utrwalić konfigurację, umieść `tsp-config.xml` w `~/Downloads` i uruchom instalator ponownie.
+> **Uwaga:** Zmiany wprowadzone bezpośrednio w kontenerze nie są trwałe — zostaną utracone po jego usunięciu i ponownym uruchomieniu (`podman rm`). Aby utrwalić konfigurację, umieść `tsp-config.xml` w `~/Downloads` i uruchom instalator ponownie (pełna instalacja, bez `--python-only`).
